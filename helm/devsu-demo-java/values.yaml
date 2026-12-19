@@ -129,6 +129,7 @@ postgresql:
     pullPolicy: IfNotPresent
   port: 5432
   storage:
+    enabled: true
     size: 1Gi
     storageClassName: ""
   resources:

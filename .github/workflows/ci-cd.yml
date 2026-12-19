@@ -275,8 +275,10 @@ jobs:
       - name: Deploy Application via Helm
         run: |
           VALUES_FILE="${{ env.HELM_CHART_PATH }}/values-local.yaml"
+          EXTRA_ARGS=(--set postgresql.storage.enabled=false)
           if [ "${{ steps.target.outputs.remote }}" = "true" ]; then
             VALUES_FILE="${{ env.HELM_CHART_PATH }}/values-prod.yaml"
+            EXTRA_ARGS=(--atomic)
           fi
 
           helm upgrade --install "${{ env.HELM_RELEASE }}" "${{ env.HELM_CHART_PATH }}" \
@@ -286,9 +288,16 @@ jobs:
             --set image.repository="$IMAGE_REPO" \
             --set image.tag="$IMAGE_TAG" \
             --set image.pullPolicy=IfNotPresent \
-            --atomic \
+            "${EXTRA_ARGS[@]}" \
             --wait \
             --timeout 5m
+
+      - name: Diagnostics on Deployment Failure
+        if: failure()
+        run: |
+          kubectl get all,pvc,events -n "${{ env.K8S_NAMESPACE }}" -o wide || true
+          kubectl describe pods -n "${{ env.K8S_NAMESPACE }}" || true
+          kubectl logs -n "${{ env.K8S_NAMESPACE }}" --all-containers --tail=80 -l app.kubernetes.io/instance="${{ env.HELM_RELEASE }}" || true
 
       - name: Verify Rollout & Kubernetes Resources
         run: |

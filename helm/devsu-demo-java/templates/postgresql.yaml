@@ -109,6 +109,11 @@ spec:
           emptyDir: {}
         - name: tmp-dir
           emptyDir: {}
+        {{- if not .Values.postgresql.storage.enabled }}
+        - name: pgdata
+          emptyDir: {}
+        {{- end }}
+  {{- if .Values.postgresql.storage.enabled }}
   volumeClaimTemplates:
     - metadata:
         name: pgdata
@@ -121,4 +126,5 @@ spec:
         resources:
           requests:
             storage: {{ .Values.postgresql.storage.size }}
+  {{- end }}
 {{- end }}
