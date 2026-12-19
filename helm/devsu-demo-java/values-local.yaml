@@ -31,4 +31,6 @@ networkPolicy:
 postgresql:
   enabled: true
   storage:
+    # Cambiar a false en Kind/Minikube si el provisioner hostPath ignora fsGroup: 70
+    enabled: true
     size: 512Mi
