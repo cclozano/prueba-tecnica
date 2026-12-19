@@ -1,7 +1,6 @@
 package devsu.devops.demo.service.mapper;
 
 import org.modelmapper.ModelMapper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import devsu.devops.demo.entity.User;
@@ -10,16 +9,17 @@ import devsu.devops.demo.service.dto.UserDto;
 @Component
 public class UserMapper {
 
-	@Autowired
-    private ModelMapper modelMapper;
+	private final ModelMapper modelMapper;
+
+	public UserMapper(ModelMapper modelMapper) {
+		this.modelMapper = modelMapper;
+	}
 
 	public UserDto toDto(User user) {
-		UserDto userDto = modelMapper.map(user, UserDto.class);
-	    return userDto;
+		return modelMapper.map(user, UserDto.class);
 	}
 
 	public User toEntity(UserDto userDto) {
-		User user = modelMapper.map(userDto, User.class);
-	    return user;
+		return modelMapper.map(userDto, User.class);
 	}
 }
