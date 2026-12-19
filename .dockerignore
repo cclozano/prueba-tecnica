@@ -1,0 +1,16 @@
+.git
+.github
+.gitignore
+.idea
+.vscode
+.DS_Store
+target/
+data/
+docs/
+helm/
+infra/
+*.md
+*.mv.db
+*.trace.db
+docker-compose.yml
+Makefile

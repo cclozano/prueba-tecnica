@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: devsu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-devsudb}
+      POSTGRES_USER: ${USERNAME_DB:-devsu_user}
+      POSTGRES_PASSWORD: ${PASSWORD_DB:-devsu_pass_local}
+      TZ: America/Guayaquil
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${USERNAME_DB:-devsu_user} -d ${POSTGRES_DB:-devsudb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - devsu-net
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: devsu-demo-java:local
+    container_name: devsu-demo-java
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      PORT: 8000
+      SPRING_PROFILES_ACTIVE: prod
+      NAME_DB: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-devsudb}
+      USERNAME_DB: ${USERNAME_DB:-devsu_user}
+      PASSWORD_DB: ${PASSWORD_DB:-devsu_pass_local}
+      TZ: America/Guayaquil
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - devsu-net
+
+networks:
+  devsu-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
