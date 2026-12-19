@@ -5,15 +5,17 @@ metadata:
   name: {{ include "devsu-demo-java.fullname" . }}
   labels:
     {{- include "devsu-demo-java.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
 spec:
   podSelector:
     matchLabels:
       {{- include "devsu-demo-java.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
   policyTypes:
     - Ingress
     - Egress
   ingress:
-    # Permitir tráfico desde el Ingress Controller
+    # Permitir tráfico desde el Ingress Controller, monitoreo y pods del mismo namespace
     - from:
         - namespaceSelector:
             matchLabels:
@@ -38,4 +40,31 @@ spec:
     - ports:
         - protocol: TCP
           port: {{ .Values.postgresql.port }}
+{{- if .Values.postgresql.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "devsu-demo-java.fullname" . }}-postgresql
+  labels:
+    {{- include "devsu-demo-java.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "devsu-demo-java.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: database
+  policyTypes:
+    - Ingress
+  ingress:
+    # Permitir conexiones a PostgreSQL únicamente desde los pods de la API
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "devsu-demo-java.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: api
+      ports:
+        - protocol: TCP
+          port: {{ .Values.postgresql.port }}
+{{- end }}
 {{- end }}

@@ -15,6 +15,7 @@ spec:
   selector:
     matchLabels:
       {{- include "devsu-demo-java.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
   template:
     metadata:
       annotations:
@@ -27,6 +28,7 @@ spec:
         {{- end }}
       labels:
         {{- include "devsu-demo-java.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
     spec:
       serviceAccountName: {{ include "devsu-demo-java.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
@@ -44,6 +46,7 @@ spec:
           labelSelector:
             matchLabels:
               {{- include "devsu-demo-java.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: api
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -52,6 +55,7 @@ spec:
                 labelSelector:
                   matchLabels:
                     {{- include "devsu-demo-java.selectorLabels" . | nindent 20 }}
+                    app.kubernetes.io/component: api
                 topologyKey: kubernetes.io/hostname
       containers:
         - name: {{ .Chart.Name }}
