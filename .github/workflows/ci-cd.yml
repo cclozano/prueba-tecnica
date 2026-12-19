@@ -1,0 +1,157 @@
+name: DevSecOps CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+env:
+  JAVA_VERSION: "17"
+  REGISTRY: ghcr.io
+
+jobs:
+  # ============================================================================
+  # 1. Build, Unit Tests, Static Code Analysis & Code Coverage
+  # ============================================================================
+  build-and-quality:
+    name: Build, Tests, SAST & Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Code Build
+        run: mvn -B clean compile
+
+      - name: Unit & Integration Tests + JaCoCo Report
+        run: mvn -B test jacoco:report
+
+      - name: Static Code Analysis (Checkstyle + SpotBugs/FindSecBugs) & Coverage Gate (>=75%)
+        run: mvn -B verify -DskipTests
+
+      - name: Publish Coverage Summary
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import csv
+          with open("target/site/jacoco/jacoco.csv", newline="") as f:
+              rows = list(csv.DictReader(f))
+          lm = sum(int(r["LINE_MISSED"]) for r in rows)
+          lc = sum(int(r["LINE_COVERED"]) for r in rows)
+          im = sum(int(r["INSTRUCTION_MISSED"]) for r in rows)
+          ic = sum(int(r["INSTRUCTION_COVERED"]) for r in rows)
+          line_pct = (lc / (lc + lm) * 100) if (lc + lm) else 0
+          inst_pct = (ic / (ic + im) * 100) if (ic + im) else 0
+          print("## Code Coverage (JaCoCo)")
+          print("")
+          print("| Metric | Covered | Missed | Coverage |")
+          print("| :--- | ---: | ---: | ---: |")
+          print(f"| Lines | {lc} | {lm} | **{line_pct:.1f}%** |")
+          print(f"| Instructions | {ic} | {im} | **{inst_pct:.1f}%** |")
+          EOF
+
+      - name: SonarCloud SAST Analysis (Optional when SONAR_TOKEN is set)
+        if: ${{ secrets.SONAR_TOKEN != '' && vars.SONAR_PROJECT_KEY != '' }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORG: ${{ vars.SONAR_ORG }}
+        run: |
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} \
+            -Dsonar.organization=${{ vars.SONAR_ORG }}
+
+      - name: Upload Quality & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-and-coverage-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+            target/spotbugsXml.xml
+          retention-days: 14
+
+  # ============================================================================
+  # 2. Docker Build, Container Vulnerability Scan & Push to GHCR
+  # ============================================================================
+  docker-build-and-push:
+    name: Docker Build, Trivy Image Scan & Push
+    runs-on: ubuntu-latest
+    needs: [build-and-quality]
+    outputs:
+      image_repo: ${{ steps.meta.outputs.image_repo }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Compute Lowercase Image Name & Immutable Tag
+        id: meta
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "image_repo=${{ env.REGISTRY }}/${REPO_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker Image (Local load for Trivy scan before push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          push: false
+          tags: |
+            ${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.image_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy Container Image Vulnerability Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.image_tag }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Login to GitHub Container Registry (GHCR)
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Scanned Image to GHCR
+        if: github.event_name != 'pull_request'
+        run: |
+          IMAGE_SHA="${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.image_tag }}"
+          docker push "$IMAGE_SHA"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            IMAGE_LATEST="${{ steps.meta.outputs.image_repo }}:latest"
+            docker tag "$IMAGE_SHA" "$IMAGE_LATEST"
+            docker push "$IMAGE_LATEST"
+          fi
+          {
+            echo "## Container Image Published"
+            echo "- Image: \`${IMAGE_SHA}\`"
+            echo "- Trivy CRITICAL/HIGH (fixed) scan: **PASSED**"
+          } >> "$GITHUB_STEP_SUMMARY"
