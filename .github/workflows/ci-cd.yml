@@ -15,6 +15,9 @@ permissions:
 env:
   JAVA_VERSION: "17"
   REGISTRY: ghcr.io
+  HELM_CHART_PATH: ./helm/devsu-demo-java
+  K8S_NAMESPACE: devsu-demo
+  HELM_RELEASE: devsu-demo-java
 
 jobs:
   # ============================================================================
@@ -92,12 +95,66 @@ jobs:
           retention-days: 14
 
   # ============================================================================
-  # 2. Docker Build, Container Vulnerability Scan & Push to GHCR
+  # 2. Shift-Left Security (SCA, Secrets, IaC) & Helm/Terraform Validation
+  # ============================================================================
+  security-and-iac-validation:
+    name: Security Scan (Trivy) & IaC Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Trivy SCA & Secrets Scan (Filesystem)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy IaC Misconfiguration Scan (Docker, Helm, Terraform)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: v3.16.4
+
+      - name: Lint & Render Helm Chart
+        run: |
+          helm lint "${{ env.HELM_CHART_PATH }}"
+          helm lint "${{ env.HELM_CHART_PATH }}" -f "${{ env.HELM_CHART_PATH }}/values-local.yaml"
+          helm lint "${{ env.HELM_CHART_PATH }}" -f "${{ env.HELM_CHART_PATH }}/values-prod.yaml"
+          helm template "${{ env.HELM_RELEASE }}" "${{ env.HELM_CHART_PATH }}" \
+            -n "${{ env.K8S_NAMESPACE }}" \
+            -f "${{ env.HELM_CHART_PATH }}/values-prod.yaml" > /dev/null
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.9.8
+
+      - name: Validate Terraform IaC (Azure AKS + ACR + Key Vault)
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+  # ============================================================================
+  # 3. Docker Build, Container Vulnerability Scan & Push to GHCR
   # ============================================================================
   docker-build-and-push:
     name: Docker Build, Trivy Image Scan & Push
     runs-on: ubuntu-latest
-    needs: [build-and-quality]
+    needs: [build-and-quality, security-and-iac-validation]
     outputs:
       image_repo: ${{ steps.meta.outputs.image_repo }}
       image_tag: ${{ steps.meta.outputs.image_tag }}
@@ -160,3 +217,122 @@ jobs:
             echo "- Image: \`${IMAGE_SHA}\`"
             echo "- Trivy CRITICAL/HIGH (fixed) scan: **PASSED**"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================================================================
+  # 4. Deploy to Kubernetes (AKS/EKS via KUBE_CONFIG_DATA or Ephemeral Kind)
+  # ============================================================================
+  deploy-kubernetes:
+    name: Deploy to Kubernetes & Smoke Test
+    runs-on: ubuntu-latest
+    needs: [docker-build-and-push]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    env:
+      IMAGE_REPO: ${{ needs.docker-build-and-push.outputs.image_repo }}
+      IMAGE_TAG: ${{ needs.docker-build-and-push.outputs.image_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Detect Deployment Target
+        id: target
+        env:
+          KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
+        run: |
+          if [ -n "$KUBE_CONFIG_DATA" ]; then
+            echo "remote=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "remote=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: v3.16.4
+
+      - name: Configure Remote Kubernetes Cluster (AKS / EKS)
+        if: steps.target.outputs.remote == 'true'
+        env:
+          KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "$KUBE_CONFIG_DATA" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl cluster-info
+
+      - name: Create Ephemeral Kind Kubernetes Cluster (When no remote cluster secret is set)
+        if: steps.target.outputs.remote != 'true'
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: devsu-ci-cluster
+
+      - name: Load Published Image into Kind Cluster
+        if: steps.target.outputs.remote != 'true'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
+          docker pull "${IMAGE_REPO}:${IMAGE_TAG}"
+          kind load docker-image "${IMAGE_REPO}:${IMAGE_TAG}" --name devsu-ci-cluster
+
+      - name: Deploy Application via Helm
+        run: |
+          VALUES_FILE="${{ env.HELM_CHART_PATH }}/values-local.yaml"
+          if [ "${{ steps.target.outputs.remote }}" = "true" ]; then
+            VALUES_FILE="${{ env.HELM_CHART_PATH }}/values-prod.yaml"
+          fi
+
+          helm upgrade --install "${{ env.HELM_RELEASE }}" "${{ env.HELM_CHART_PATH }}" \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --create-namespace \
+            -f "$VALUES_FILE" \
+            --set image.repository="$IMAGE_REPO" \
+            --set image.tag="$IMAGE_TAG" \
+            --set image.pullPolicy=IfNotPresent \
+            --atomic \
+            --wait \
+            --timeout 5m
+
+      - name: Verify Rollout & Kubernetes Resources
+        run: |
+          kubectl rollout status deployment/"${{ env.HELM_RELEASE }}" -n "${{ env.K8S_NAMESPACE }}" --timeout=180s
+          kubectl get all,ingress,hpa,pdb,cm,secret,netpol -n "${{ env.K8S_NAMESPACE }}" -o wide
+
+          {
+            echo "## Kubernetes Deployment Verified"
+            echo '```text'
+            kubectl get pods,svc,ingress,hpa,pdb -n "${{ env.K8S_NAMESPACE }}" -o wide
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run Live HTTP Smoke Tests Against Deployed Service
+        run: |
+          kubectl port-forward svc/"${{ env.HELM_RELEASE }}" 8000:80 -n "${{ env.K8S_NAMESPACE }}" >/tmp/pf.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/api/actuator/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          echo "=== Health Check ==="
+          curl -fsS http://127.0.0.1:8000/api/actuator/health
+          echo ""
+
+          echo "=== GET /api/users (Initial seed) ==="
+          curl -fsS http://127.0.0.1:8000/api/users
+          echo ""
+
+          echo "=== POST /api/users ==="
+          SMOKE_DNI="99$(date +%s | tail -c 9)"
+          CREATED=$(curl -fsS -X POST http://127.0.0.1:8000/api/users \
+            -H "Content-Type: application/json" \
+            -d "{\"dni\":\"${SMOKE_DNI}\",\"name\":\"Smoke Test CI\"}")
+          echo "$CREATED"
+          USER_ID=$(echo "$CREATED" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+
+          echo "=== GET /api/users/${USER_ID} (Cross-replica persistence check) ==="
+          for req in 1 2 3 4; do
+            curl -fsS "http://127.0.0.1:8000/api/users/${USER_ID}"
+            echo ""
+          done
