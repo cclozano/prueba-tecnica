@@ -1,0 +1,16 @@
+Despliegue completado para {{ include "devsu-demo-java.fullname" . }} en el namespace {{ .Release.Namespace }}.
+
+1. Verificar estado de pods, HPA e Ingress:
+   kubectl get pods,svc,ingress,hpa,pdb -n {{ .Release.Namespace }}
+
+2. Acceso rápido mediante port-forward:
+   kubectl port-forward svc/{{ include "devsu-demo-java.fullname" . }} 8000:{{ .Values.service.port }} -n {{ .Release.Namespace }}
+   curl http://localhost:8000/api/actuator/health
+   curl http://localhost:8000/api/users
+
+{{- if .Values.ingress.enabled }}
+3. Acceso vía Ingress:
+{{- range .Values.ingress.hosts }}
+   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}/api/users
+{{- end }}
+{{- end }}

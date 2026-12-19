@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "devsu-demo-java.fullname" . }}-config
+  labels:
+    {{- include "devsu-demo-java.labels" . | nindent 4 }}
+data:
+  PORT: {{ .Values.config.port | quote }}
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfilesActive | quote }}
+  NAME_DB: {{ include "devsu-demo-java.dbUrl" . | quote }}
+  DRIVER_DB: {{ .Values.config.driverDb | quote }}
+  DDL_AUTO: {{ .Values.config.ddlAuto | quote }}
+  SQL_INIT_MODE: {{ .Values.config.sqlInitMode | quote }}
+  SQL_INIT_PLATFORM: {{ .Values.config.sqlInitPlatform | quote }}
+  SWAGGER_ENABLED: {{ .Values.config.swaggerEnabled | quote }}
+  TZ: {{ .Values.config.tz | quote }}
+  JAVA_OPTS: {{ .Values.config.javaOpts | quote }}

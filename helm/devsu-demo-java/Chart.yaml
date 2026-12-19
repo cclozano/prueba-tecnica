@@ -1,0 +1,9 @@
+apiVersion: v2
+name: devsu-demo-java
+description: Helm Chart productivo para el microservicio Devsu Demo DevOps (Spring Boot 3 + PostgreSQL)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Carlos Lozano Vergara
+    email: cclozano@gmail.com

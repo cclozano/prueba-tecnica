@@ -1,0 +1,34 @@
+# Valores para despliegue local (OrbStack / Minikube / Docker Desktop / Kind)
+replicaCount: 2
+
+image:
+  repository: devsu-demo-java
+  pullPolicy: IfNotPresent
+  tag: "local"
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  hosts:
+    - host: devsu-demo.local
+      paths:
+        - path: /api
+          pathType: Prefix
+  tls: []
+
+networkPolicy:
+  enabled: true
+
+postgresql:
+  enabled: true
+  storage:
+    size: 512Mi
