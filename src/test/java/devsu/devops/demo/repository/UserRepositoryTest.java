@@ -20,20 +20,18 @@ public class UserRepositoryTest {
 
 	@Test
 	public void findById_thenReturnClient() {
-
 		User user = User.builder()
 				.name("Test1")
 				.dni("0999999999")
 				.build();
 
-		entityManager.persist(user);
-		entityManager.flush();
+		User persisted = entityManager.persistAndFlush(user);
 
-		User userResult = userRepository.findById((long) 4).orElseThrow();
+		User userResult = userRepository.findById(persisted.getId()).orElseThrow();
 
-		assertThat(userResult.getName())
-			.isEqualTo(user.getName());
-		assertThat(userResult.getDni())
-			.isEqualTo(user.getDni());
+		assertThat(userResult.getName()).isEqualTo(user.getName());
+		assertThat(userResult.getDni()).isEqualTo(user.getDni());
+		assertThat(userRepository.existsByDni("0999999999")).isTrue();
+		assertThat(userRepository.existsByDni("0000000000")).isFalse();
 	}
 }

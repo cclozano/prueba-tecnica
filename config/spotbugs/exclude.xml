@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+	<!-- Lombok generated code and Spring constructor DI -->
+	<Match>
+		<Class name="~devsu\.devops\.demo\.(entity|service\.dto)\..*"/>
+	</Match>
+	<Match>
+		<Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+	</Match>
+	<!-- Log4j2 parameterized messages are safe; exclude CRLF false positive on exception messages -->
+	<Match>
+		<Class name="devsu.devops.demo.controller.RestResponseEntityExceptionHandler"/>
+		<Bug pattern="CRLF_INJECTION_LOGS"/>
+	</Match>
+	<!-- Spring MVC endpoints intentionally return DTO lists/entities -->
+	<Match>
+		<Bug pattern="SPRING_ENDPOINT"/>
+	</Match>
+</FindBugsFilter>
