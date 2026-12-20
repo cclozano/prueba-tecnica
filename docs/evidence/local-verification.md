@@ -1,10 +1,8 @@
-# Evidencia de Verificación Local
+# Evidencia de Verificacion Local y CI/CD
 
-Resultados reales obtenidos al ejecutar build, pruebas, análisis estático, escaneo de seguridad, contenedorización, Helm y validación de Terraform sobre el código en este repositorio.
+Resultados obtenidos al ejecutar build, pruebas, analisis estatico, escaneo de seguridad, contenedorizacion, Helm, Terraform y despliegue en Kubernetes sobre este repositorio.
 
----
-
-## 1. Build, Pruebas Unitarias/Integración, Cobertura y SAST (`mvn -B clean verify`)
+## 1. Build, pruebas, cobertura y SAST (`mvn -B clean verify`)
 
 ```text
 [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
@@ -20,9 +18,9 @@ Resultados reales obtenidos al ejecutar build, pruebas, análisis estático, esc
 [INFO] BUILD SUCCESS
 ```
 
-### Detalle de Cobertura (JaCoCo)
+### Detalle de cobertura (JaCoCo)
 
-| Clase | Líneas Cubiertas | Líneas Totales | Cobertura |
+| Clase | Lineas cubiertas | Lineas totales | Cobertura |
 | :--- | ---: | ---: | ---: |
 | `UserController` | 6 | 6 | 100.0% |
 | `UserServiceImpl` | 14 | 14 | 100.0% |
@@ -34,22 +32,20 @@ Resultados reales obtenidos al ejecutar build, pruebas, análisis estático, esc
 | `DemoJavaApplication` (excluida del gate) | 1 | 3 | 33.3% |
 | **Total (bundle verificado)** | **52** | **59** | **88.1%** |
 
----
+## 2. Escaneo de seguridad (Trivy)
 
-## 2. Escaneo de Seguridad Shift-Left (Trivy)
-
-### Dependencias, Secretos e IaC (`trivy fs` y `trivy config`)
+### Dependencias, secretos e IaC (`trivy fs` y `trivy config`)
 
 ```text
 trivy fs --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 .
 -> Exit code: 0 (0 CRITICAL, 0 HIGH, 0 secrets)
 
 trivy config --severity CRITICAL,HIGH --exit-code 1 .
--> Detected config files: 13 (Dockerfile, Helm Chart, Terraform)
+-> Detected config files: 15 (Dockerfile, Helm Chart, Terraform)
 -> Exit code: 0 (0 CRITICAL, 0 HIGH)
 ```
 
-### Imagen Docker Final (`devsu-demo-java:local`)
+### Imagen Docker final (`devsu-demo-java:local`)
 
 ```text
 devsu-demo-java:local (ubuntu 24.04)
@@ -58,13 +54,11 @@ Total: 0 (HIGH: 0, CRITICAL: 0)
 -> Exit code: 0
 ```
 
-> Nota: Durante el escaneo inicial se detectaron CVEs `CRITICAL/HIGH` en versiones anteriores de Spring Boot 3.x / Tomcat / `pgjdbc` y `busybox`. Se mitigaron actualizando el stack a **Spring Boot 4.0.11**, **`postgresql 42.7.15`** y base runtime **`eclipse-temurin:17-jre-noble`** con `apt-get upgrade`, además de endurecer `readOnlyRootFilesystem: true` en PostgreSQL y `authorized_ip_ranges` en AKS.
+Nota: en el escaneo inicial aparecieron CVEs `CRITICAL/HIGH` en Spring Boot 3.x / Tomcat / `pgjdbc` y `busybox`. Se resolvieron actualizando a Spring Boot 4.0.11, `postgresql 42.7.15` y base `eclipse-temurin:17-jre-noble` con `apt-get upgrade`, ademas de activar `readOnlyRootFilesystem: true` en PostgreSQL y `authorized_ip_ranges` en AKS.
 
----
+## 3. Pruebas funcionales en contenedores (`docker compose up -d`)
 
-## 3. Pruebas Funcionales en Contenedores (`docker compose up -d`)
-
-Ejecutado con perfil `prod` conectado a `postgres:16-alpine` y contenedor corriendo como usuario no-root:
+Ejecutado con perfil `prod` contra `postgres:16-alpine` y el contenedor corriendo como usuario no-root:
 
 ```text
 === CONTAINER USER ===
@@ -86,38 +80,35 @@ GET  /api/users/999 -> {"errors":["User not found: 999"]} (HTTP 404)
 GET  /api/swagger-ui/index.html -> HTTP 200
 ```
 
-También se validó el arranque con sistema de archivos raíz en solo lectura (`--read-only` + `tmpfs` en `/tmp`, `/app/data` y `/var/run/postgresql`) replicando el `securityContext` productivo de Kubernetes:
-- `devsu-demo-java:local`: arrancó con PID 1 bajo `appuser` en ~2.0s.
+Tambien se valido el arranque con raiz en solo lectura (`--read-only` + `tmpfs` en `/tmp`, `/app/data` y `/var/run/postgresql`), replicando el `securityContext` de Kubernetes:
+
+- `devsu-demo-java:local`: arranco con PID 1 bajo `appuser` en ~2.0s.
 - `postgres:16-alpine`: `/run/postgresql:5432 - accepting connections` corriendo como `uid=70`.
 
----
-
-## 4. Validación de Helm Chart y Terraform IaC
+## 4. Validacion de Helm Chart y Terraform IaC
 
 ```text
-helm lint ./helm/devsu-demo-java                                   -> 1 chart(s) linted, 0 chart(s) failed
+helm lint ./helm/devsu-demo-java                                             -> 1 chart(s) linted, 0 chart(s) failed
 helm lint ./helm/devsu-demo-java -f ./helm/devsu-demo-java/values-local.yaml -> 0 failed
 helm lint ./helm/devsu-demo-java -f ./helm/devsu-demo-java/values-prod.yaml  -> 0 failed
 
-terraform fmt -check -recursive                                    -> Exit code: 0
-terraform init -backend=false && terraform validate                -> Success! The configuration is valid.
+terraform fmt -check -recursive                                              -> Exit code: 0
+terraform init -backend=false && terraform validate                          -> Success! The configuration is valid.
 ```
 
----
+## 5. Ejecucion del pipeline CI/CD y despliegue en Kubernetes (GitHub Actions)
 
-## 5. Evidencia de Pipeline CI/CD y Despliegue Real en Kubernetes (GitHub Actions)
+- Repositorio publico: https://github.com/cclozano/prueba-tecnica
+- Ejecucion en verde (4/4 jobs): https://github.com/cclozano/prueba-tecnica/actions/runs/50534886340
 
-- **Repositorio público:** https://github.com/cclozano/prueba-tecnica
-- **Ejecución pública en verde (4/4 jobs):** https://github.com/cclozano/prueba-tecnica/actions/runs/50534886340
-
-| Job | Estado | Duración | Resumen |
+| Job | Estado | Duracion | Resumen |
 | :--- | :---: | ---: | :--- |
-| `Build, Tests, SAST & Coverage` | ✓ | 44s | 17 tests OK, JaCoCo >= 75%, Checkstyle 0 violaciones, SpotBugs/FindSecBugs 0 bugs |
-| `Security Scan (Trivy) & IaC Validation` | ✓ | 1m 03s | Trivy `fs`/`secret` y `config` (0 `CRITICAL/HIGH`), `helm lint`, `terraform fmt` & `validate` |
-| `Docker Build, Trivy Image Scan & Push` | ✓ | 55s | Multi-stage build, Trivy Image Scan (0 `CRITICAL/HIGH`), push a `ghcr.io/cclozano/prueba-tecnica` |
-| `Deploy to Kubernetes & Smoke Test` | ✓ | 1m 23s | Cluster Kind, Helm Chart (2 réplicas + PostgreSQL + HPA + PDB + Ingress + NetworkPolicy) + smoke tests HTTP |
+| `Build, Tests, SAST & Coverage` | OK | 44s | 17 tests OK, JaCoCo >= 75%, Checkstyle 0 violaciones, SpotBugs/FindSecBugs 0 bugs |
+| `Security Scan (Trivy) & IaC Validation` | OK | 1m 03s | Trivy `fs`/`secret` y `config` (0 `CRITICAL/HIGH`), `helm lint`, `terraform fmt` y `validate` |
+| `Docker Build, Trivy Image Scan & Push` | OK | 55s | Multi-stage build, Trivy Image Scan (0 `CRITICAL/HIGH`), push a `ghcr.io/cclozano/prueba-tecnica` |
+| `Deploy to Kubernetes & Smoke Test` | OK | 1m 23s | Cluster Kind, Helm Chart (2 replicas + PostgreSQL + HPA + PDB + Ingress + NetworkPolicy) y smoke tests HTTP |
 
-### Salida real de Kubernetes (`kubectl get all,ingress,hpa,pdb,cm,secret,netpol -n devsu-demo`)
+### Salida de Kubernetes (`kubectl get all,ingress,hpa,pdb,cm,secret,netpol -n devsu-demo`)
 
 ```text
 deployment "devsu-demo-java" successfully rolled out
@@ -141,7 +132,7 @@ networkpolicy.networking.k8s.io/devsu-demo-java              app.kubernetes.io/c
 networkpolicy.networking.k8s.io/devsu-demo-java-postgresql   app.kubernetes.io/component=database,...
 ```
 
-### Salida real de Smoke Tests HTTP contra el Service en Kubernetes
+### Salida de Smoke Tests HTTP contra el Service en Kubernetes
 
 ```text
 === Health Check ===
@@ -156,5 +147,3 @@ networkpolicy.networking.k8s.io/devsu-demo-java-postgresql   app.kubernetes.io/c
 === GET /api/users/7 (Cross-replica persistence check) ===
 {"id":7,"dni":"9997711697","name":"Smoke Test CI"}
 ```
-
-> Si adicionalmente se aprovisiona la infraestructura en Azure con `terraform apply`, guardar las salidas en esta carpeta (`terraform-apply.log` y `terraform-output.log`).

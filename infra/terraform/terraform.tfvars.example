@@ -6,4 +6,4 @@ node_vm_size       = "Standard_B2s"
 node_min_count     = 2
 node_max_count     = 4
 acr_sku              = "Standard"
-authorized_ip_ranges = ["198.51.100.0/24"] # Reemplazar por tu IP pública /32 o rango CIDR de VPN corporativa
+authorized_ip_ranges = ["10.10.0.0/24"] # Ajustar a la IP publica (/32) o CIDR de la VPN corporativa

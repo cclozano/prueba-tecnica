@@ -6,8 +6,22 @@ HELM_CHART := ./helm/devsu-demo-java
 
 .PHONY: help build test verify coverage analyze docker-build docker-run compose-up compose-down helm-lint helm-template helm-deploy-local helm-destroy-local tf-validate
 
-help: ## Muestra los comandos disponibles
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
+help:
+	@echo "Comandos disponibles:"
+	@echo "  build              Compila el proyecto con Maven"
+	@echo "  test               Ejecuta pruebas unitarias y de integracion"
+	@echo "  verify             Ejecuta build, tests, JaCoCo, Checkstyle y SpotBugs"
+	@echo "  coverage           Genera reporte JaCoCo (target/site/jacoco/index.html)"
+	@echo "  analyze            Ejecuta Checkstyle y SpotBugs/FindSecBugs"
+	@echo "  docker-build       Construye la imagen Docker multi-stage"
+	@echo "  docker-run         Ejecuta el contenedor standalone con H2"
+	@echo "  compose-up         Levanta app + PostgreSQL 16 con Docker Compose"
+	@echo "  compose-down       Detiene y elimina contenedores y volumenes"
+	@echo "  helm-lint          Valida el Helm Chart para local y prod"
+	@echo "  helm-template      Renderiza manifiestos K8s desde Helm"
+	@echo "  helm-deploy-local  Despliega en Kubernetes local (namespace devsu-demo)"
+	@echo "  helm-destroy-local Elimina el release local"
+	@echo "  tf-validate        Valida formato y sintaxis de Terraform"
 
 build: ## Compila el proyecto con Maven
 	mvn -B clean compile

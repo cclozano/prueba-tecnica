@@ -20,9 +20,7 @@ env:
   HELM_RELEASE: devsu-demo-java
 
 jobs:
-  # ============================================================================
   # 1. Build, Unit Tests, Static Code Analysis & Code Coverage
-  # ============================================================================
   build-and-quality:
     name: Build, Tests, SAST & Coverage
     runs-on: ubuntu-latest
@@ -94,9 +92,7 @@ jobs:
             target/spotbugsXml.xml
           retention-days: 14
 
-  # ============================================================================
   # 2. Shift-Left Security (SCA, Secrets, IaC) & Helm/Terraform Validation
-  # ============================================================================
   security-and-iac-validation:
     name: Security Scan (Trivy) & IaC Validation
     runs-on: ubuntu-latest
@@ -148,9 +144,7 @@ jobs:
           terraform init -backend=false
           terraform validate
 
-  # ============================================================================
   # 3. Docker Build, Container Vulnerability Scan & Push to GHCR
-  # ============================================================================
   docker-build-and-push:
     name: Docker Build, Trivy Image Scan & Push
     runs-on: ubuntu-latest
@@ -218,9 +212,7 @@ jobs:
             echo "- Trivy CRITICAL/HIGH (fixed) scan: **PASSED**"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ============================================================================
   # 4. Deploy to Kubernetes (AKS/EKS via KUBE_CONFIG_DATA or Ephemeral Kind)
-  # ============================================================================
   deploy-kubernetes:
     name: Deploy to Kubernetes & Smoke Test
     runs-on: ubuntu-latest

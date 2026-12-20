@@ -1,13 +1,11 @@
 # syntax=docker/dockerfile:1
 
-# ==============================================================================
-# Stage 1: Build (Maven + JDK 17, multi-arch amd64/arm64)
-# ==============================================================================
+# Build stage (Maven + JDK 17, multi-arch amd64/arm64)
 FROM maven:3.9-eclipse-temurin-17 AS builder
 
 WORKDIR /build
 
-# Copiamos primero el pom.xml para aprovechar cache de dependencias en Docker
+# Cache de dependencias antes de copiar el codigo fuente
 COPY pom.xml .
 RUN mvn -B dependency:go-offline
 
@@ -15,16 +13,14 @@ COPY config ./config
 COPY src ./src
 RUN mvn -B package -DskipTests
 
-# ==============================================================================
-# Stage 2: Runtime (JRE 17 Ubuntu 24.04 Noble multi-arch, usuario no-root)
-# ==============================================================================
+# Runtime stage (JRE 17 Noble, usuario no-root)
 FROM eclipse-temurin:17-jre-noble AS runtime
 
 LABEL org.opencontainers.image.title="devsu-demo-java" \
       org.opencontainers.image.description="Devsu DevOps Technical Test - Spring Boot Users API" \
       org.opencontainers.image.authors="Carlos Lozano Vergara"
 
-# Actualizamos paquetes base para mitigar CVEs del SO y creamos usuario sin privilegios
+# Parches de SO y creacion de usuario sin privilegios
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends curl tzdata \
@@ -34,7 +30,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Directorio con permisos explícitos para persistencia H2 local y archivos temporales
+# Directorio escribible para H2 local y temporales
 RUN mkdir -p /app/data /tmp \
     && chown -R 1001:1001 /app
 

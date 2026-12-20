@@ -1,11 +1,12 @@
-# Infraestructura como Código (Terraform — Microsoft Azure)
+# Infraestructura como Codigo (Terraform - Microsoft Azure)
 
-Módulo Terraform para aprovisionar la infraestructura base productiva en Azure:
-- **Resource Group** y **Log Analytics Workspace** (Container Insights)
-- **Virtual Network** con subredes segmentadas (nodos AKS y capa de datos privada) + **NSG**
-- **Azure Kubernetes Service (AKS)** con RBAC, **Azure CNI Overlay + Cilium** (soporte nativo de `NetworkPolicy`), **Cluster Autoscaler** (2–4 nodos), **OIDC / Workload Identity** y **Key Vault Secrets Provider CSI**
-- **Azure Container Registry (ACR)** sin cuenta admin y rol `AcrPull` asignado a la identidad gestionada de AKS
-- **Azure Key Vault** con autorización RBAC y ACLs de red
+Modulo Terraform para aprovisionar el entorno base en Azure:
+
+- Resource Group y Log Analytics Workspace (Container Insights)
+- Virtual Network con subredes para nodos AKS y capa de datos privada, mas NSG
+- Azure Kubernetes Service (AKS) con RBAC, Azure CNI Overlay + Cilium (soporte nativo de `NetworkPolicy`), Cluster Autoscaler (2-4 nodos), OIDC / Workload Identity y Key Vault Secrets Provider CSI
+- Azure Container Registry (ACR) sin cuenta admin y rol `AcrPull` sobre la Managed Identity de AKS
+- Azure Key Vault con autorizacion RBAC y ACLs de red
 
 ## Uso
 
@@ -19,13 +20,6 @@ terraform validate
 terraform plan -out=tfplan
 terraform apply tfplan
 terraform output
-```
-
-Para guardar evidencia de ejecución (`apply` y `output`) dentro del repositorio:
-
-```bash
-terraform apply -auto-approve | tee ../../docs/evidence/terraform-apply.log
-terraform output | tee ../../docs/evidence/terraform-output.log
 ```
 
 ## Limpieza de recursos

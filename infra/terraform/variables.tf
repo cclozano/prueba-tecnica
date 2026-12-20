@@ -70,7 +70,7 @@ variable "data_subnet_prefix" {
 }
 
 variable "authorized_ip_ranges" {
-  description = "Rangos CIDR autorizados para acceder al API Server de AKS (reemplazar en terraform.tfvars por la IP/VPN corporativa)"
+  description = "Rangos CIDR autorizados para el API Server de AKS (ajustar en terraform.tfvars a la IP/VPN corporativa)"
   type        = list(string)
-  default     = ["198.51.100.0/24"]
+  default     = ["10.10.0.0/24"]
 }
